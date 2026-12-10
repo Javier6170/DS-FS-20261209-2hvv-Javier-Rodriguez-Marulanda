@@ -48,6 +48,7 @@ class WithdrawalPerformanceTest {
         List<Long> ordered = new ArrayList<>(durations);
         Collections.sort(ordered);
         long p95 = ordered.get((int) Math.ceil(ordered.size() * 0.95) - 1);
+        System.out.println("p95-ms=" + p95 + " bytes=" + sizes.stream().mapToInt(Integer::intValue).max().orElse(0));
         assertThat(p95).isLessThanOrEqualTo(200L);
         assertThat(sizes).allMatch(size -> size < 50 * 1024);
     }

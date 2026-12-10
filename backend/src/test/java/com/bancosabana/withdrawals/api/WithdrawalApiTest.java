@@ -3,14 +3,20 @@ package com.bancosabana.withdrawals.api;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bancosabana.withdrawals.seed.DataSeeder;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -24,6 +30,12 @@ class WithdrawalApiTest {
 
     @Autowired
     private DataSeeder dataSeeder;
+
+    @Autowired
+    private DatabaseClient databaseClient;
+
+    @Autowired
+    private ObjectMapper objectMapper;
 
     @BeforeEach
     void restoreSeed() {
@@ -223,6 +235,208 @@ class WithdrawalApiTest {
                 .expectStatus().isOk()
                 .expectBody()
                 .jsonPath("$.resumen.ordenesVigentes").isEqualTo(3);
+    }
+
+    @Test
+    void rejectedCreateDoesNotChangeReservation() {
+        create("P-4101", "2310045581", 30_000).expectStatus().isBadRequest();
+
+        webTestClient.get()
+                .uri("/v1/retiros?cuenta=2310045581")
+                .header("X-Cliente-Id", "P-4101")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.resumen.saldoDisponible").isEqualTo(1_450_000)
+                .jsonPath("$.resumen.cupoDisponibleHoy").isEqualTo(1_000_000)
+                .jsonPath("$.resumen.ordenesVigentes").isEqualTo(1);
+    }
+
+    @Test
+    void storesCodeAsHashAndOmitsItFromTheList() throws Exception {
+        byte[] created = webTestClient.post()
+                .uri("/v1/retiros")
+                .header("X-Cliente-Id", "P-4101")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of(
+                        "cuenta", "2310045599",
+                        "monto", 40_000,
+                        "beneficiario", Map.of("tipoDocumento", "CC", "numeroDocumento", "79845120")
+                ))
+                .exchange()
+                .expectStatus().isCreated()
+                .expectBody()
+                .returnResult()
+                .getResponseBody();
+        JsonNode body = objectMapper.readTree(new String(created, StandardCharsets.UTF_8));
+        String id = body.get("id").asText();
+        String code = body.get("codigo").asText();
+
+        Map<String, Object> stored = databaseClient.sql("""
+                        SELECT code_hash, code_salt
+                        FROM withdrawal_order
+                        WHERE id = :id
+                        """)
+                .bind("id", id)
+                .fetch()
+                .one()
+                .block();
+
+        assertThat(stored).isNotNull();
+        String hash = String.valueOf(stored.get("code_hash"));
+        String salt = String.valueOf(stored.get("code_salt"));
+        assertThat(hash).isNotEqualTo(code);
+        assertThat(hash).doesNotContain(code);
+        assertThat(hash).matches("[0-9a-f]{64}");
+        assertThat(salt).isNotEqualTo("seed");
+        assertThat(salt).isNotEqualTo(code);
+
+        webTestClient.get()
+                .uri("/v1/retiros?cuenta=2310045599")
+                .header("X-Cliente-Id", "P-4101")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.ordenes[0].id").isEqualTo(id)
+                .jsonPath("$.ordenes[0].codigo").doesNotExist()
+                .jsonPath("$.ordenes[0].beneficiario.numeroDocumento").isEqualTo("XXXX5120");
+    }
+
+    @Test
+    void secondCompanyPageContinuesWithoutRepeatingOrders() throws Exception {
+        JsonNode first = readList("/v1/retiros?cuenta=8800091542", "E-7710");
+        assertThat(first.get("ordenes")).hasSize(20);
+        String cursor = first.get("siguiente").asText();
+        Set<String> firstIds = ids(first);
+
+        JsonNode second = readList("/v1/retiros?cuenta=8800091542&cursor=" + cursor, "E-7710");
+        assertThat(second.get("ordenes")).hasSize(20);
+        Set<String> secondIds = ids(second);
+        assertThat(secondIds).doesNotContainAnyElementsOf(firstIds);
+        assertThat(second.get("ordenes").get(0).get("codigo")).isNull();
+    }
+
+    @Test
+    void rejectsInvalidCursor() {
+        webTestClient.get()
+                .uri("/v1/retiros?cuenta=2310045581&cursor=%%%")
+                .header("X-Cliente-Id", "P-4101")
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.codigo").isEqualTo("DATOS_INVALIDOS")
+                .jsonPath("$.campos[0].campo").isEqualTo("cursor");
+    }
+
+    @Test
+    void listsOwnedInactiveAccount() {
+        webTestClient.get()
+                .uri("/v1/retiros?cuenta=2310012267")
+                .header("X-Cliente-Id", "P-6303")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.ordenes[0].id").isEqualTo("RT-2026-0000991")
+                .jsonPath("$.ordenes[0].estado").isEqualTo("VENCIDA");
+    }
+
+    @Test
+    void rejectsBlankCustomerHeader() {
+        webTestClient.get()
+                .uri("/v1/retiros?cuenta=2310045581")
+                .header("X-Cliente-Id", "")
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.codigo").isEqualTo("DATOS_INVALIDOS");
+    }
+
+    @Test
+    void rejectsDecimalAmount() {
+        webTestClient.post()
+                .uri("/v1/retiros")
+                .header("X-Cliente-Id", "P-4101")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"cuenta\":\"2310045581\",\"monto\":40000.5,\"beneficiario\":{\"tipoDocumento\":\"CC\",\"numeroDocumento\":\"79845120\"}}")
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.codigo").isEqualTo("DATOS_INVALIDOS")
+                .jsonPath("$.campos[0].campo").isEqualTo("monto");
+    }
+
+    @Test
+    void concurrentCreatesDoNotExceedAvailableBalance() {
+        List<CreateOutcome> outcomes = concurrentOutcomes("P-4101", "2310045581", 800_000, 4);
+        assertThat(outcomes.stream().filter(outcome -> outcome.status() == 201).count()).isEqualTo(1);
+        assertThat(outcomes.stream().filter(outcome -> outcome.status() == 422).map(CreateOutcome::code))
+                .containsOnly("SALDO_INSUFICIENTE");
+
+        webTestClient.get()
+                .uri("/v1/retiros?cuenta=2310045581")
+                .header("X-Cliente-Id", "P-4101")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.resumen.saldoDisponible").isEqualTo(650_000)
+                .jsonPath("$.resumen.ordenesVigentes").isEqualTo(2);
+    }
+
+    @Test
+    void concurrentCreatesDoNotExceedDailyCap() {
+        List<CreateOutcome> outcomes = concurrentOutcomes("P-4101", "2310045581", 600_000, 4);
+        assertThat(outcomes.stream().filter(outcome -> outcome.status() == 201).count()).isEqualTo(1);
+        assertThat(outcomes.stream().filter(outcome -> outcome.status() == 422).map(CreateOutcome::code))
+                .containsOnly("TOPE_DIARIO_EXCEDIDO");
+
+        webTestClient.get()
+                .uri("/v1/retiros?cuenta=2310045581")
+                .header("X-Cliente-Id", "P-4101")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.resumen.saldoDisponible").isEqualTo(850_000)
+                .jsonPath("$.resumen.cupoDisponibleHoy").isEqualTo(400_000)
+                .jsonPath("$.resumen.ordenesVigentes").isEqualTo(2);
+    }
+
+    private List<CreateOutcome> concurrentOutcomes(String customerId, String account, int amount, int attempts) {
+        List<CreateOutcome> outcomes = new CopyOnWriteArrayList<>();
+        Flux.range(0, attempts)
+                .flatMap(index -> Mono.fromCallable(() -> {
+                            var result = create(customerId, account, amount).expectBody().returnResult();
+                            String code = "";
+                            byte[] body = result.getResponseBody();
+                            if (body != null && result.getStatus().value() != 201) {
+                                code = objectMapper.readTree(body).path("codigo").asText("");
+                            }
+                            return new CreateOutcome(result.getStatus().value(), code);
+                        })
+                        .subscribeOn(Schedulers.boundedElastic()), attempts)
+                .doOnNext(outcomes::add)
+                .blockLast();
+        return outcomes;
+    }
+
+    private JsonNode readList(String uri, String customerId) throws Exception {
+        byte[] body = webTestClient.get()
+                .uri(uri)
+                .header("X-Cliente-Id", customerId)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .returnResult()
+                .getResponseBody();
+        return objectMapper.readTree(new String(body, StandardCharsets.UTF_8));
+    }
+
+    private Set<String> ids(JsonNode page) {
+        Set<String> values = new HashSet<>();
+        page.get("ordenes").forEach(order -> values.add(order.get("id").asText()));
+        return values;
+    }
+
+    private record CreateOutcome(int status, String code) {
     }
 
     private WebTestClient.ResponseSpec create(String customerId, String account, int amount) {
