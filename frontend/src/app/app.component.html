@@ -1,3 +1,5 @@
+<a class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-10 focus:rounded-lg focus:bg-white focus:px-4 focus:py-3 focus:text-sky-800" href="#formulario">Saltar al formulario</a>
+
 <main class="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8">
   <header class="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:flex-row sm:items-center sm:justify-between">
     <div>
@@ -7,13 +9,14 @@
     <p class="inline-flex min-h-11 items-center rounded-full bg-slate-100 px-4 text-sm font-medium text-slate-800">Sesión {{ session.clienteId }}</p>
   </header>
 
-  <section class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm" aria-labelledby="form-title">
+  <section id="formulario" class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm" aria-labelledby="form-title">
     <h2 id="form-title" class="text-lg font-semibold text-slate-900">Nueva orden</h2>
-    <form class="mt-4 flex flex-col gap-4" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+    <form class="mt-4 flex flex-col gap-4" [formGroup]="form" (ngSubmit)="submit()" novalidate [attr.aria-busy]="submitting">
       <div class="grid gap-4 md:grid-cols-2">
         <div class="flex flex-col gap-1">
           <label class="text-sm font-medium text-slate-900" for="cuenta">Cuenta</label>
           <select
+            #accountInput
             id="cuenta"
             formControlName="cuenta"
             class="min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-700 focus-visible:ring-offset-2"
@@ -24,7 +27,7 @@
             }
           </select>
           @if (accountError()) {
-            <p id="cuenta-error" class="text-sm text-red-800">{{ accountError() }}</p>
+            <p id="cuenta-error" class="text-sm text-red-800" role="alert">{{ accountError() }}</p>
           }
         </div>
         <div class="flex flex-col gap-1">
@@ -34,13 +37,14 @@
             id="monto"
             type="number"
             inputmode="numeric"
+            autocomplete="off"
             formControlName="monto"
             class="min-h-11 rounded-lg border border-slate-300 px-3 text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-700 focus-visible:ring-offset-2"
             [attr.aria-invalid]="amountError() ? 'true' : 'false'"
             [attr.aria-describedby]="amountError() ? 'monto-error' : 'monto-ayuda'">
           <p id="monto-ayuda" class="text-sm text-slate-600">Entre 20.000 y 2.000.000, en montos que el cajero pueda entregar.</p>
           @if (amountError()) {
-            <p id="monto-error" class="text-sm text-red-800">{{ amountError() }}</p>
+            <p id="monto-error" class="text-sm text-red-800" role="alert">{{ amountError() }}</p>
           }
         </div>
       </div>
@@ -71,7 +75,7 @@
                 <option value="CE">Cédula de extranjería</option>
               </select>
               @if (typeError()) {
-                <p id="tipo-error" class="text-sm text-red-800">{{ typeError() }}</p>
+                <p id="tipo-error" class="text-sm text-red-800" role="alert">{{ typeError() }}</p>
               }
             </div>
             <div class="flex flex-col gap-1">
@@ -87,7 +91,7 @@
                 [attr.aria-invalid]="documentError() ? 'true' : 'false'"
                 [attr.aria-describedby]="documentError() ? 'documento-error' : null">
               @if (documentError()) {
-                <p id="documento-error" class="text-sm text-red-800">{{ documentError() }}</p>
+                <p id="documento-error" class="text-sm text-red-800" role="alert">{{ documentError() }}</p>
               }
             </div>
           </div>
@@ -113,7 +117,7 @@
   </section>
 
   @if (created) {
-    <section class="rounded-xl border border-sky-200 bg-sky-50 p-6 shadow-sm" aria-labelledby="codigo-title" aria-live="polite">
+    <section #codePanel tabindex="-1" class="rounded-xl border border-sky-200 bg-sky-50 p-6 shadow-sm" aria-labelledby="codigo-title" aria-live="polite">
       <h2 id="codigo-title" class="text-lg font-semibold text-slate-900">Código de retiro</h2>
       <p class="mt-2 text-sm text-slate-600">Este código se muestra una sola vez. Anótalo antes de ocultarlo. Si lo ocultas, no se puede recuperar.</p>
       <p class="mt-4 font-mono text-2xl tracking-widest text-slate-900">{{ created.codigo }}</p>
@@ -133,7 +137,7 @@
     </section>
   }
 
-  <section class="grid gap-4 md:grid-cols-3" aria-label="Resumen de la cuenta">
+  <section class="grid gap-4 md:grid-cols-3" aria-label="Resumen de la cuenta" aria-live="polite">
     <article class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
       <h2 class="text-sm font-medium text-slate-600">Saldo disponible</h2>
       <p class="mt-2 text-xl font-semibold tabular-nums text-slate-900">{{ summary ? money(summary.saldoDisponible) : '—' }}</p>
@@ -148,7 +152,7 @@
     </article>
   </section>
 
-  <section class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm" aria-labelledby="lista-title">
+  <section class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm" aria-labelledby="lista-title" [attr.aria-busy]="loading">
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <h2 id="lista-title" class="text-lg font-semibold text-slate-900">Órdenes de la cuenta</h2>
       <button
@@ -188,6 +192,7 @@
                 <td class="px-3 py-3 text-slate-900">{{ order.id }}</td>
                 <td class="px-3 py-3">
                   <span class="inline-flex rounded-full px-2 py-1 text-xs font-medium" [ngClass]="statusClass(order.estado)">{{ order.estado }}</span>
+                  <span class="sr-only">Estado {{ order.estado }}</span>
                 </td>
                 <td class="px-3 py-3 tabular-nums text-slate-900">{{ money(order.monto) }}</td>
                 <td class="px-3 py-3 text-slate-900">{{ order.beneficiario.tipoDocumento }} {{ order.beneficiario.numeroDocumento }}</td>
@@ -208,7 +213,7 @@
         (click)="previousPage()">
         Anterior
       </button>
-      <p class="text-sm text-slate-600">Página {{ page }}</p>
+      <p class="text-sm text-slate-600" aria-live="polite">Página {{ page }}</p>
       <button
         type="button"
         class="inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-700 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:text-slate-400"

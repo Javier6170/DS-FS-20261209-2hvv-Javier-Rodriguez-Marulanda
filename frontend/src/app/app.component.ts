@@ -1,8 +1,9 @@
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, ElementRef, OnInit, ViewChild, inject } from '@angular/core';
+import { Component, DestroyRef, ElementRef, OnInit, ViewChild, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { TimeoutError } from 'rxjs';
+import { Subject, TimeoutError, catchError, map, of, switchMap } from 'rxjs';
 import {
   ApiError,
   SESSION,
@@ -22,6 +23,8 @@ import { amountValidator, documentValidator, formatColombia, formatMoney } from 
 export class AppComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly withdrawals = inject(WithdrawalService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly listRequests = new Subject<string | null>();
 
   readonly session = SESSION;
   readonly form = this.fb.nonNullable.group({
@@ -48,15 +51,47 @@ export class AppComponent implements OnInit {
 
   @ViewChild('amountInput') amountInput?: ElementRef<HTMLInputElement>;
   @ViewChild('documentInput') documentInput?: ElementRef<HTMLInputElement>;
+  @ViewChild('accountInput') accountInput?: ElementRef<HTMLSelectElement>;
   @ViewChild('businessAlert') businessAlert?: ElementRef<HTMLElement>;
+  @ViewChild('codePanel') codePanel?: ElementRef<HTMLElement>;
 
   ngOnInit(): void {
-    this.loadList(null);
-    this.form.controls.cuenta.valueChanges.subscribe(() => {
+    this.listRequests.pipe(
+      switchMap((cursor) => {
+        const account = this.form.controls.cuenta.value;
+        this.currentCursor = cursor;
+        this.loading = true;
+        this.listError = '';
+        return this.withdrawals.list(account, cursor).pipe(
+          map((response) => ({ account, response })),
+          catchError(() => of({ account, response: null }))
+        );
+      }),
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe((result) => {
+      this.loading = false;
+      if (result.account !== this.form.controls.cuenta.value) {
+        return;
+      }
+      if (!result.response) {
+        this.listError = 'No fue posible consultar las órdenes de la cuenta';
+        return;
+      }
+      this.summary = result.response.resumen;
+      this.orders = result.response.ordenes;
+      this.nextCursor = result.response.siguiente;
+    });
+
+    this.form.controls.cuenta.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
       this.page = 1;
       this.cursorHistory.splice(0, this.cursorHistory.length, null);
+      this.created = null;
+      this.summary = null;
+      this.orders = [];
+      this.nextCursor = null;
       this.loadList(null);
     });
+    this.loadList(null);
   }
 
   get otherBeneficiary(): boolean {
@@ -139,6 +174,7 @@ export class AppComponent implements OnInit {
         this.page = 1;
         this.cursorHistory.splice(0, this.cursorHistory.length, null);
         this.loadList(null);
+        queueMicrotask(() => this.codePanel?.nativeElement.focus());
       },
       error: (error: unknown) => {
         this.submitting = false;
@@ -149,6 +185,7 @@ export class AppComponent implements OnInit {
 
   hideCode(): void {
     this.created = null;
+    this.amountInput?.nativeElement.focus();
   }
 
   refresh(): void {
@@ -195,26 +232,14 @@ export class AppComponent implements OnInit {
   }
 
   private loadList(cursor: string | null): void {
-    this.currentCursor = cursor;
-    this.loading = true;
-    this.listError = '';
-    this.withdrawals.list(this.form.controls.cuenta.value, cursor).subscribe({
-      next: (response) => {
-        this.summary = response.resumen;
-        this.orders = response.ordenes;
-        this.nextCursor = response.siguiente;
-        this.loading = false;
-      },
-      error: () => {
-        this.loading = false;
-        this.listError = 'No fue posible consultar las órdenes de la cuenta';
-      }
-    });
+    this.listRequests.next(cursor);
   }
 
   private handleCreateError(error: unknown): void {
     if (error instanceof TimeoutError || (error instanceof HttpErrorResponse && (error.status === 504 || error.status === 0))) {
       this.networkNotice = 'La solicitud pudo haberse creado. Revisa la lista antes de generar otra orden. El código no se puede recuperar.';
+      this.page = 1;
+      this.cursorHistory.splice(0, this.cursorHistory.length, null);
       this.loadList(null);
       return;
     }
@@ -235,8 +260,15 @@ export class AppComponent implements OnInit {
   }
 
   private focusFirstError(): void {
+    if (this.accountError()) {
+      this.accountInput?.nativeElement.focus();
+      return;
+    }
     if (this.amountError()) {
       this.amountInput?.nativeElement.focus();
+      return;
+    }
+    if (this.typeError()) {
       return;
     }
     if (this.documentError()) {
