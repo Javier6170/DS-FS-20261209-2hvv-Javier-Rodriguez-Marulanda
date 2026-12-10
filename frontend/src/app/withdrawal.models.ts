@@ -59,7 +59,7 @@ export const SESSION = {
   tipoDocumento: 'CC',
   numeroDocumento: '79845120',
   cuentas: [
-    { numero: '2310045581', etiqueta: 'Ahorros 2310045581' },
-    { numero: '2310045599', etiqueta: 'Corriente 2310045599' }
+    { numero: '2310045581', etiqueta: 'Ahorros XXXXXX5581' },
+    { numero: '2310045599', etiqueta: 'Corriente XXXXXX5599' }
   ] as SessionAccount[]
 };
