@@ -468,7 +468,7 @@ Inicio: 2026-12-10 14:57 · Fin de la Parte 1: 2026-12-10 15:01 · Fin: 2026-12-
   - Controles construidos con elementos genéricos y roles añadidos después. Es fácil dejar un botón que no recibe foco o un error que no se anuncia.
   - Elementos nativos, etiquetas asociadas y anuncios de error y de resultado, comprobados con una herramienta automática y con un recorrido por teclado.
   - La misma semántica nativa, con Tailwind CSS sobre esos controles, para definir fondo, contraste, foco visible y estados de la pantalla.
-- **Decisión:** La página declara idioma español. Cada control tiene etiqueta. El beneficiario va en `fieldset` con `legend`. Los errores de campo usan `aria-invalid` y `aria-describedby`. Al fallar el envío, el foco va al primer campo inválido o al mensaje general. El código se anuncia en una región viva. La lista es una tabla con encabezados. La paginación se opera con teclado y el foco es visible. Los controles mantienen un tamaño de objetivo usable. Tailwind solo presenta esos controles: fondo `slate-100`, superficies blancas, acción principal `sky-800`, foco `ring-2 ring-sky-700` y estados que también se leen en texto.
+- **Decisión:** La página declara idioma español. Cada control tiene etiqueta. El beneficiario va en `fieldset` con `legend`. Los errores de campo usan `aria-invalid` y `aria-describedby`. Al fallar el envío, el foco va al primer campo inválido o al mensaje general. El código se anuncia en una región viva. La lista es una tabla con encabezados. La paginación se opera con teclado y el foco es visible. Los controles mantienen un tamaño de objetivo usable. Tailwind solo presenta esos controles, y los estados también se leen en texto.
 - **Por qué:** La semántica nativa cubre el requisito de operación. Tailwind deja contraste, foco y jerarquía comprobables sin introducir una librería de componentes.
 - **Consecuencias y trade-offs:** El aspecto deja de ser el estilo por defecto del navegador. Se conserva el comportamiento nativo y la revisión automática de accesibilidad.
 - **Dónde se ve:** plantilla de la pantalla, `frontend/src/styles.css` y revisión automática de accesibilidad.
@@ -510,7 +510,7 @@ Inicio: 2026-12-10 14:57 · Fin de la Parte 1: 2026-12-10 15:01 · Fin: 2026-12-
   - Pruebas del formulario con el cliente HTTP simulado, más axe sobre la pantalla renderizada.
 - **Decisión:** Probar validación, envío del documento propio cuando el beneficiario es el cliente, mapeo de errores de campo y generales, ocultamiento del código y ausencia de escrituras en almacenamiento del navegador. Ejecutar axe y documentar el comando.
 - **Por qué:** Separa el comportamiento de la pantalla de la revisión de accesibilidad, y ambos quedan repetibles.
-- **Consecuencias y trade-offs:** La revisión automática no sustituye el recorrido por teclado. Ese recorrido queda como comprobación manual breve.
+- **Consecuencias y trade-offs:** La revisión automática no sustituye el recorrido por teclado. Ese recorrido se registra aparte, sobre la pantalla renderizada.
 - **Dónde se ve:** pruebas del frontend y comando de accesibilidad en el README.
 
 ### D-36 Alcance de la verificación
@@ -521,7 +521,7 @@ Inicio: 2026-12-10 14:57 · Fin de la Parte 1: 2026-12-10 15:01 · Fin: 2026-12-
   - Cubrir también cajero, anulación y autenticación real, que no forman parte del corte y consumen el tiempo de lo que sí se evalúa.
   - Limitar la prueba al camino exitoso de creación y listado. Deja sin evidencia los errores publicados, la autorización y la concurrencia.
   - Cubrir reglas, contrato, concurrencia, rendimiento, pantalla y accesibilidad, y declarar fuera lo que el corte no implementa.
-- **Decisión:** Se prueban las reglas de creación, los errores publicados, la autorización, el enmascarado, la paginación, el estado derivado, la concurrencia de límites, el rendimiento del `GET` de empresa, el formulario y la accesibilidad automática. No se prueba autenticación real, cobro en cajero, conciliación nocturna, anulación, carga de muchos clientes a la vez ni un recorrido visual completo en cada navegador.
+- **Decisión:** Se prueban las reglas de creación, los errores publicados, la autorización, el enmascarado, la paginación, el estado derivado, la concurrencia de límites, el rendimiento del `GET` de empresa, el formulario y la accesibilidad automática. El recorrido por teclado se comprueba en Chrome y Edge. No se prueba autenticación real, cobro en cajero, conciliación nocturna, anulación, carga de muchos clientes a la vez, ni una sesión hablada con lector de pantalla.
 - **Por qué:** El tiempo se usa en lo que el contrato y los requisitos no funcionales hacen observable.
 - **Consecuencias y trade-offs:** Un defecto en un flujo no implementado no lo detecta esta suite. La guía de extensión indica las pruebas que la anulación deberá agregar.
 - **Dónde se ve:** esta decisión y el README, después de ejecutar la suite.
@@ -619,6 +619,19 @@ Inicio: 2026-12-10 14:57 · Fin de la Parte 1: 2026-12-10 15:01 · Fin: 2026-12-
 - **Consecuencias y trade-offs:** La historia inicial sigue siendo lineal en `main`. El flujo de ramas queda visible a partir de este cierre.
 - **Dónde se ve:** historial Git de las ramas de cierre y sus merges.
 
+### D-44 La pantalla explica el retiro y mueve el foco cuando aparece un resultado
+
+- **Tema:** diseño
+- **Contexto:** La pantalla tiene que dejar claro qué hace el retiro sin tarjeta, y el teclado debe llegar al resultado o al error que acaba de aparecer. El panel del código y el mensaje general se crean después de la respuesta, así que el foco solo puede moverse cuando ese elemento ya está en la página.
+- **Alternativas consideradas:**
+  - Dejar el foco en el botón de envío. Evita un salto y obliga a buscar el código o el error.
+  - Mover el foco en el siguiente microtask. Es corto y puede ejecutarse antes de que el panel o el mensaje existan.
+  - Presentar el flujo en tres pasos, montos sugeridos y estados escritos, y mover el foco después de actualizar la vista hacia el código, o hacia el mensaje general si la creación se rechaza.
+- **Decisión:** La pantalla muestra el propósito, los tres pasos, el resumen, montos sugeridos y los estados en español. Al crear la orden, el foco pasa al panel del código. Al ocultarlo, vuelve al monto. Si el servidor rechaza la creación con un mensaje general, el foco pasa a ese mensaje, con contorno visible. Un error de tipo de documento lleva el foco al tipo.
+- **Por qué:** Quien usa teclado o lector necesita encontrar el código de un solo uso y el rechazo, sin depender de que el mensaje quede solo anunciado fuera del foco.
+- **Consecuencias y trade-offs:** El foco se mueve de forma programática. El contorno del panel y del mensaje general se dibuja al recibir ese foco.
+- **Dónde se ve:** `frontend/src/app/app.component.html`, `frontend/src/app/app.component.ts` y `frontend/src/styles.css`.
+
 ## Lo que dejé fuera y por qué
 
 - Anulación de una orden por el cliente: se especifica en la guía y no se implementa en este corte.
@@ -637,7 +650,9 @@ Inicio: 2026-12-10 14:57 · Fin de la Parte 1: 2026-12-10 15:01 · Fin: 2026-12-
 
 ## Qué se probará y qué no
 
-Se ejecutaron las pruebas de dominio, el contrato de creación y listado, la autorización, el enmascarado, la paginación, la concurrencia del máximo de vigentes y la medición del `GET` de `8800091542` con 20 solicitudes concurrentes. En el cierre posterior también se cubrieron la segunda página, el cursor inválido, el código guardado como HMAC y no como texto, el rechazo que no altera la reserva, y la concurrencia de saldo disponible y de tope diario. En esta máquina, `backend` terminó con 25 pruebas correctas. El cliente terminó con 11 pruebas correctas, incluida la revisión con axe, el beneficiario distinto, la página siguiente, el corte `504` sin reintento y la cancelación del listado al cambiar de cuenta. La respuesta paginada de la cuenta empresa quedó en 4.516 bytes y 20 órdenes. El p95 medido en la última corrida fue 125 ms, con máximo de 4.516 bytes, dentro del límite de 200 ms.
+Se ejecutaron las pruebas de dominio, el contrato de creación y listado, la autorización, el enmascarado, la paginación, la concurrencia del máximo de vigentes y la medición del `GET` de `8800091542` con 20 solicitudes concurrentes. En el cierre posterior también se cubrieron la segunda página, el cursor inválido, el código guardado como HMAC y no como texto, el rechazo que no altera la reserva, y la concurrencia de saldo disponible y de tope diario. En esta máquina, `backend` terminó con 25 pruebas correctas. El cliente terminó con 13 pruebas correctas, incluida la revisión con axe, el beneficiario distinto, la página siguiente, el corte `504` sin reintento, la cancelación del listado al cambiar de cuenta, el foco al monto cuando el envío vacío falla y el enlace para saltar al campo de cuenta. La respuesta paginada de la cuenta empresa quedó en 4.516 bytes y 20 órdenes. El p95 medido en la última corrida fue 125 ms, con máximo de 4.516 bytes, dentro del límite de 200 ms.
+
+El recorrido por teclado se ejecutó en Chrome y en Edge sobre `http://localhost:4200`. El orden observado fue: enlace para saltar al formulario, cuenta, monto, montos sugeridos, beneficiario, generar orden y actualizar. El enlace de salto lleva el foco a la cuenta. Un envío vacío deja el foco en el monto, marca el campo como inválido y muestra «El monto es obligatorio». Un monto sugerido se puede elegir con teclado. Al crear la orden, el foco llega al panel del código, el siguiente tabulador llega a «Ocultar código», y al ocultarlo el foco vuelve al monto. Al rechazar por máximo de órdenes vigentes, el foco llega al mensaje general. Los controles recorridos muestran anillo de foco. En escritorio la lista se ve como tabla; en un ancho de 390 px la tabla se oculta, aparecen las tarjetas y no hay desborde horizontal. El contraste medido del encabezado, la ayuda del monto, la etiqueta y el botón principal quedó por encima de 4,5:1. El árbol de accesibilidad expone los nombres de cuenta, monto, beneficiario, acciones y tabla. Firefox no está instalado en esta máquina, así que esa comprobación renderizada no se ejecutó. Tampoco se ejecutó una sesión hablada con NVDA o Narrador.
 
 Se probará el contrato de creación y listado, las reglas del glosario que esos endpoints aplican, la autorización, la protección de datos en las respuestas, la concurrencia sobre los límites, el rendimiento del listado de la cuenta con 42.000 órdenes, el formulario y la accesibilidad automática.
 
@@ -651,6 +666,6 @@ No se probará el cobro en cajero, la anulación, la autenticación real, ni una
 - Agregar la anulación descrita en la guía, con liberación inmediata de la reserva.
 - Añadir una clave de idempotencia que guarde el resultado sin persistir el código en claro, por ejemplo con el código cifrado solo durante la ventana de reintento y entregado una vez.
 - Medir el `GET` con varias cuentas de empresa concurrentes, no solo con 20 solicitudes sobre la misma cuenta.
-- Recorrer la pantalla con teclado y lector en Chrome, Edge y Firefox, además de la revisión automática.
+- Recorrer la pantalla con un lector de pantalla en Chrome, Edge y Firefox, y repetir el recorrido renderizado en Firefox.
 - Rotar el pepper del código y definir el procedimiento de verificación en cajero con comparación en tiempo constante.
 - Evaluar un ocultamiento automático del código, con aviso previo, para el caso en que la pantalla quede abierta en un equipo compartido.
