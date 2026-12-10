@@ -43,7 +43,7 @@ npx ng serve --port 4200
 
 La pantalla queda en `http://localhost:4200` y reenvía `/v1` hacia la API. Los estilos usan Tailwind CSS, instalado con las dependencias del cliente.
 
-La sesión simulada corresponde a `P-4101`.
+La sesión simulada corresponde a `P-4101`. La pantalla muestra las cuentas con los últimos cuatro dígitos.
 
 ## Pruebas
 

@@ -580,6 +580,45 @@ Inicio: 2026-12-10 14:57 · Fin de la Parte 1: 2026-12-10 15:01 · Fin: 2026-12-
 - **Consecuencias y trade-offs:** Hay un mapeo entre el modelo interno y el JSON publicado. Se acepta para no alterar los nombres publicados.
 - **Dónde se ve:** documentos de la raíz, mensajes de commit y, más adelante, clases y DTOs.
 
+### D-41 Instantes de respuesta con precisión de segundo
+
+- **Tema:** diseño
+- **Contexto:** El contrato publica instantes ISO-8601 en UTC, con precisión de segundo en los ejemplos. El reloj de demo avanza con fracciones de segundo, y `Instant.toString()` las incluye cuando existen.
+- **Alternativas consideradas:**
+  - Devolver el instante completo, con nanosegundos. Es ISO-8601 válido y cambia la forma de la respuesta respecto de los ejemplos publicados.
+  - Guardar y responder solo segundos. Simplifica la comparación y pierde el orden fino de dos creaciones dentro del mismo segundo.
+  - Conservar la precisión almacenada para ordenar y paginar, y publicar el instante truncado a segundos.
+- **Decisión:** La respuesta formatea `creadaEn`, `expiraEn` y `cobradaEn` en UTC, truncados a segundos. El cursor sigue usando el instante almacenado y el identificador.
+- **Por qué:** El contrato se mantiene estable durante la sesión de demo, y la paginación no depende del texto publicado.
+- **Consecuencias y trade-offs:** Dos órdenes creadas en el mismo segundo pueden mostrar la misma hora. El orden de la lista sigue siendo el de creación y el identificador.
+- **Dónde se ve:** `InstantFormat` y las respuestas de creación y listado.
+
+### D-42 El listado visible descarta la consulta anterior
+
+- **Tema:** diseño
+- **Contexto:** Al cambiar de cuenta, actualizar o paginar, una respuesta anterior puede llegar después y pintar órdenes de otra consulta.
+- **Alternativas consideradas:**
+  - Ignorar respuestas cuyo número de cuenta no coincide. Evita mezclar cuentas y deja pasar una página anterior de la misma cuenta.
+  - Bloquear nuevas consultas mientras una está en curso. Evita la carrera y hace esperar una acción que la persona ya pidió.
+  - Encadenar las consultas con `switchMap`, de modo que la solicitud nueva cancele la anterior.
+- **Decisión:** La pantalla emite cada consulta de listado a un flujo que cancela la anterior. Al cambiar de cuenta también oculta el código visible y limpia el resumen mientras llega la cuenta nueva.
+- **Por qué:** La cuenta seleccionada es la única que debe verse, y el código no debe permanecer al salir de esa consulta.
+- **Consecuencias y trade-offs:** Una consulta cancelada no actualiza la pantalla. Si la consulta nueva falla, el error queda visible y no se reutiliza el resumen anterior.
+- **Dónde se ve:** `frontend/src/app/app.component.ts`.
+
+### D-43 Cierre de huecos en ramas de trabajo
+
+- **Tema:** proceso
+- **Contexto:** La historia publicada quedó en `main`, con commits pequeños. El cierre posterior de pruebas y de comportamiento debe poder revisarse por pieza, sin reescribir lo ya compartido.
+- **Alternativas consideradas:**
+  - Reescribir la historia publicada para simular ramas desde el inicio. Cambia commits ya compartidos y obliga a reemplazar `main`.
+  - Seguir confirmando directo sobre `main`. Mezcla el trabajo nuevo con la rama de entrega y no deja ver la integración.
+  - Abrir ramas de trabajo desde el estado actual, confirmar por pieza e integrar a `main` con un merge que conserve esas ramas.
+- **Decisión:** El cierre se hace en `feature/cierre-de-contrato`, `feature/cobertura-de-huecos` y `docs/evidencia-de-cierre`, y se integra a `main` con merge commits. La historia ya publicada no se reescribe.
+- **Por qué:** Las ramas nuevas muestran el trabajo posterior sin alterar los commits que ya están en el remoto.
+- **Consecuencias y trade-offs:** La historia inicial sigue siendo lineal en `main`. El flujo de ramas queda visible a partir de este cierre.
+- **Dónde se ve:** historial Git de las ramas de cierre y sus merges.
+
 ## Lo que dejé fuera y por qué
 
 - Anulación de una orden por el cliente: se especifica en la guía y no se implementa en este corte.
@@ -598,7 +637,7 @@ Inicio: 2026-12-10 14:57 · Fin de la Parte 1: 2026-12-10 15:01 · Fin: 2026-12-
 
 ## Qué se probará y qué no
 
-Se ejecutaron las pruebas de dominio, el contrato de creación y listado, la autorización, el enmascarado, la paginación, la concurrencia del máximo de vigentes y la medición del `GET` de `8800091542` con 20 solicitudes concurrentes. En esta máquina, `backend` terminó con 15 pruebas correctas. El cliente terminó con 6 pruebas correctas, incluida la revisión con axe. La respuesta paginada de la cuenta empresa quedó en 4.516 bytes y 20 órdenes.
+Se ejecutaron las pruebas de dominio, el contrato de creación y listado, la autorización, el enmascarado, la paginación, la concurrencia del máximo de vigentes y la medición del `GET` de `8800091542` con 20 solicitudes concurrentes. En el cierre posterior también se cubrieron la segunda página, el cursor inválido, el código guardado como HMAC y no como texto, el rechazo que no altera la reserva, y la concurrencia de saldo disponible y de tope diario. En esta máquina, `backend` terminó con 25 pruebas correctas. El cliente terminó con 11 pruebas correctas, incluida la revisión con axe, el beneficiario distinto, la página siguiente, el corte `504` sin reintento y la cancelación del listado al cambiar de cuenta. La respuesta paginada de la cuenta empresa quedó en 4.516 bytes y 20 órdenes. El p95 medido en la última corrida fue 125 ms, con máximo de 4.516 bytes, dentro del límite de 200 ms.
 
 Se probará el contrato de creación y listado, las reglas del glosario que esos endpoints aplican, la autorización, la protección de datos en las respuestas, la concurrencia sobre los límites, el rendimiento del listado de la cuenta con 42.000 órdenes, el formulario y la accesibilidad automática.
 
