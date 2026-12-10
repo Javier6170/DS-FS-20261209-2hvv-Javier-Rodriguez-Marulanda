@@ -2,7 +2,7 @@
 
 La probabilidad y el impacto se estiman para este corte de evaluación y para una extensión inmediata por otra persona. No son una medición de producción.
 
-La prueba concurrente del máximo de vigentes y la medición del listado de empresa se ejecutaron sobre esta implementación. El p95 quedó dentro del límite de 200 ms en la corrida de pruebas.
+La prueba concurrente del máximo de vigentes, del saldo disponible y del tope diario, y la medición del listado de empresa, se ejecutaron sobre esta implementación. En la última corrida el p95 fue 125 ms y la página de empresa midió 4.516 bytes, dentro de 200 ms y de 50 KB.
 
 | Id | Riesgo | Probabilidad | Impacto | Mitigación en este corte | Qué quedaría pendiente |
 |---|---|---|---|---|---|
@@ -39,4 +39,4 @@ La prueba concurrente del máximo de vigentes y la medición del listado de empr
 
 ## Seguimiento después de la implementación
 
-Al ejecutar las pruebas, anotar en `DECISIONES.md` si R-01, R-05 y R-20 se observaron en la práctica, con el resultado de concurrencia y el p95 medido. Un riesgo mitigado que no se haya podido probar sigue abierto, aunque la medida esté escrita.
+R-01 se observó en las pruebas concurrentes de máximo de vigentes, saldo disponible y tope diario: en cada caso solo prosperaron las creaciones que cabían en el límite. R-05 y R-20 se observaron en la medición del `GET` de `8800091542`: la página quedó en 4.516 bytes y el p95 en 125 ms. Un riesgo mitigado que no se haya podido probar sigue abierto, aunque la medida esté escrita. El recorrido manual con lector en Chrome, Edge y Firefox sigue pendiente.
