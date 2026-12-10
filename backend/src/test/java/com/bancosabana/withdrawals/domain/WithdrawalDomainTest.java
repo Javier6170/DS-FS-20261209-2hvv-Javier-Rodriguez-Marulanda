@@ -50,4 +50,9 @@ class WithdrawalDomainTest {
         assertEquals("XXXXXX8877", Masking.mask("1015998877"));
         assertEquals("XXXX5120", Masking.mask("79845120"));
     }
+
+    @Test
+    void utcInstantsStayAtSecondPrecision() {
+        assertEquals("2026-12-15T15:00:00Z", InstantFormat.utc(Instant.parse("2026-12-15T15:00:00.294259700Z")));
+    }
 }

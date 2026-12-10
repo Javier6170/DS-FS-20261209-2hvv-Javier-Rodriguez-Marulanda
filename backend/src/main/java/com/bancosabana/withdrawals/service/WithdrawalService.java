@@ -13,6 +13,7 @@ import com.bancosabana.withdrawals.domain.ColombiaDay;
 import com.bancosabana.withdrawals.domain.CustomerLimits;
 import com.bancosabana.withdrawals.domain.DocumentRules;
 import com.bancosabana.withdrawals.domain.EffectiveStatus;
+import com.bancosabana.withdrawals.domain.InstantFormat;
 import com.bancosabana.withdrawals.domain.Masking;
 import com.bancosabana.withdrawals.domain.MoneyRules;
 import com.bancosabana.withdrawals.repository.AccountSummary;
@@ -142,8 +143,8 @@ public class WithdrawalService {
                                     Masking.mask(account.accountNumber()),
                                     validated.amount(),
                                     new BeneficiaryResponse(validated.documentType(), Masking.mask(validated.documentNumber())),
-                                    now.toString(),
-                                    expiresAt.toString(),
+                                    InstantFormat.utc(now),
+                                    InstantFormat.utc(expiresAt),
                                     available - validated.amount(),
                                     limits.dailyCap() - (summary.dailyUsage() + validated.amount())
                             ))
@@ -183,9 +184,9 @@ public class WithdrawalService {
                         EffectiveStatus.of(order.status(), order.expiresAt(), now),
                         order.amount(),
                         new BeneficiaryResponse(order.documentType(), Masking.mask(order.documentNumber())),
-                        order.createdAt().toString(),
-                        order.expiresAt().toString(),
-                        order.collectedAt() == null ? null : order.collectedAt().toString()
+                        InstantFormat.utc(order.createdAt()),
+                        InstantFormat.utc(order.expiresAt()),
+                        order.collectedAt() == null ? null : InstantFormat.utc(order.collectedAt())
                 ))
                 .toList();
         String next = null;
