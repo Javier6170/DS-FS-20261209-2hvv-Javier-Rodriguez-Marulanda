@@ -80,8 +80,10 @@ describe('AppComponent', () => {
     http.expectOne((item) => item.method === 'GET').flush(listResponse);
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('483920');
+    expect(document.activeElement).toBe(fixture.nativeElement.querySelector('[aria-labelledby="codigo-title"]'));
     component.hideCode();
     fixture.detectChanges();
+    expect(document.activeElement).toBe(fixture.nativeElement.querySelector('#monto'));
     expect(fixture.nativeElement.textContent).not.toContain('483920');
     expect(localStorage.length).toBe(0);
     expect(sessionStorage.length).toBe(0);
@@ -111,6 +113,7 @@ describe('AppComponent', () => {
     );
     fixture.detectChanges();
     expect(component.businessError).toContain('saldo disponible');
+    expect(document.activeElement).toBe(fixture.nativeElement.querySelector('[role="alert"]'));
   });
 
   it('sends the typed document when the beneficiary is another person', () => {
@@ -201,6 +204,20 @@ describe('AppComponent', () => {
     expect(component.summary?.saldoDisponible).toBe(9300000);
     expect(fixture.nativeElement.textContent).toContain('XXXXXX5599');
     expect(fixture.nativeElement.textContent).not.toContain('2310045581');
+  });
+
+  it('moves focus to the amount when the keyboard submits an empty form', () => {
+    const component = fixture.componentInstance;
+    component.submit();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(component['amountInput']?.nativeElement ?? fixture.nativeElement.querySelector('#monto'));
+    expect(fixture.nativeElement.querySelector('#monto-error')?.textContent).toContain('obligatorio');
+  });
+
+  it('keeps the skip link pointed at the account field', () => {
+    const skip = fixture.nativeElement.querySelector('a[href="#cuenta"]') as HTMLAnchorElement | null;
+    expect(skip?.textContent).toContain('Saltar al formulario');
+    expect(fixture.nativeElement.querySelector('#cuenta')).not.toBeNull();
   });
 
   it('has no serious accessibility violations', async () => {
