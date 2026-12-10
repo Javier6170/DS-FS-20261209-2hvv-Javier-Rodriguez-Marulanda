@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, ElementRef, OnInit, ViewChild, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, ElementRef, OnInit, ViewChild, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Subject, TimeoutError, catchError, map, of, switchMap } from 'rxjs';
@@ -24,6 +24,7 @@ export class AppComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly withdrawals = inject(WithdrawalService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly changes = inject(ChangeDetectorRef);
   private readonly listRequests = new Subject<string | null>();
 
   readonly session = SESSION;
@@ -51,6 +52,7 @@ export class AppComponent implements OnInit {
 
   @ViewChild('amountInput') amountInput?: ElementRef<HTMLInputElement>;
   @ViewChild('documentInput') documentInput?: ElementRef<HTMLInputElement>;
+  @ViewChild('typeInput') typeInput?: ElementRef<HTMLSelectElement>;
   @ViewChild('accountInput') accountInput?: ElementRef<HTMLSelectElement>;
   @ViewChild('businessAlert') businessAlert?: ElementRef<HTMLElement>;
   @ViewChild('codePanel') codePanel?: ElementRef<HTMLElement>;
@@ -174,7 +176,8 @@ export class AppComponent implements OnInit {
         this.page = 1;
         this.cursorHistory.splice(0, this.cursorHistory.length, null);
         this.loadList(null);
-        queueMicrotask(() => this.codePanel?.nativeElement.focus());
+        this.changes.detectChanges();
+        this.codePanel?.nativeElement.focus();
       },
       error: (error: unknown) => {
         this.submitting = false;
@@ -208,6 +211,33 @@ export class AppComponent implements OnInit {
     this.cursorHistory.pop();
     this.page -= 1;
     this.loadList(this.cursorHistory[this.cursorHistory.length - 1] ?? null);
+  }
+
+  readonly suggestedAmounts = [20000, 50000, 100000, 200000];
+
+  chooseAmount(amount: number): void {
+    this.form.controls.monto.setValue(amount);
+    this.form.controls.monto.markAsTouched();
+  }
+
+  selectedAccountLabel(): string {
+    return this.session.cuentas.find((account) => account.numero === this.form.controls.cuenta.value)?.etiqueta ?? '';
+  }
+
+  statusLabel(status: string): string {
+    if (status === 'VIGENTE') {
+      return 'Vigente';
+    }
+    if (status === 'COBRADA') {
+      return 'Cobrada';
+    }
+    if (status === 'ANULADA') {
+      return 'Anulada';
+    }
+    if (status === 'VENCIDA') {
+      return 'Vencida';
+    }
+    return status;
   }
 
   money(value: number): string {
@@ -256,7 +286,8 @@ export class AppComponent implements OnInit {
       return;
     }
     this.businessError = body?.mensaje || 'No fue posible crear la orden';
-    queueMicrotask(() => this.businessAlert?.nativeElement.focus());
+    this.changes.detectChanges();
+    this.businessAlert?.nativeElement.focus();
   }
 
   private focusFirstError(): void {
@@ -269,6 +300,7 @@ export class AppComponent implements OnInit {
       return;
     }
     if (this.typeError()) {
+      this.typeInput?.nativeElement.focus();
       return;
     }
     if (this.documentError()) {

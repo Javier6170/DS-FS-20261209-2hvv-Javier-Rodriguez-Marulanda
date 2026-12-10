@@ -7,4 +7,11 @@ body {
 
 body {
   margin: 0;
+  font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+}
+
+p[role="alert"]:focus,
+section[aria-labelledby="codigo-title"]:focus {
+  outline: 2px solid #0b3a5b;
+  outline-offset: 2px;
 }
