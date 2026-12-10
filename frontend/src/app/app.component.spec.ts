@@ -113,6 +113,96 @@ describe('AppComponent', () => {
     expect(component.businessError).toContain('saldo disponible');
   });
 
+  it('sends the typed document when the beneficiary is another person', () => {
+    const component = fixture.componentInstance;
+    component.form.controls.beneficiario.setValue('other');
+    component.form.controls.tipoDocumento.setValue('CE');
+    component.form.controls.numeroDocumento.setValue('4471203');
+    component.form.controls.monto.setValue(40000);
+    component.submit();
+    const request = http.expectOne((item) => item.method === 'POST');
+    expect(request.request.body.beneficiario).toEqual({ tipoDocumento: 'CE', numeroDocumento: '4471203' });
+    request.flush({
+      id: 'RT-2026-0000992',
+      estado: 'VIGENTE',
+      codigo: '483920',
+      cuenta: 'XXXXXX5581',
+      monto: 40000,
+      beneficiario: { tipoDocumento: 'CE', numeroDocumento: 'XXX1203' },
+      creadaEn: '2026-12-15T15:00:00Z',
+      expiraEn: '2026-12-15T15:30:00Z',
+      saldoDisponible: 1410000,
+      cupoDisponibleHoy: 960000
+    });
+    fixture.detectChanges();
+    http.expectOne((item) => item.method === 'GET').flush(listResponse);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('XXX1203');
+  });
+
+  it('does not send another person order with an invalid document', () => {
+    const component = fixture.componentInstance;
+    component.form.controls.beneficiario.setValue('other');
+    component.form.controls.tipoDocumento.setValue('CE');
+    component.form.controls.numeroDocumento.setValue('12');
+    component.form.controls.monto.setValue(40000);
+    component.submit();
+    fixture.detectChanges();
+    expect(component.documentError()).toContain('extranjería');
+    http.expectNone((item) => item.method === 'POST');
+  });
+
+  it('does not retry creation after a gateway timeout', () => {
+    const component = fixture.componentInstance;
+    component.form.controls.monto.setValue(40000);
+    component.submit();
+    const request = http.expectOne((item) => item.method === 'POST');
+    request.flush('gateway', { status: 504, statusText: 'Gateway Timeout' });
+    fixture.detectChanges();
+    http.expectOne((item) => item.method === 'GET').flush(listResponse);
+    http.expectNone((item) => item.method === 'POST');
+    expect(component.networkNotice).toContain('Revisa la lista');
+    expect(component.created).toBeNull();
+    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it('requests the next page with the returned cursor', () => {
+    const component = fixture.componentInstance;
+    component.refresh();
+    http.expectOne((item) => item.method === 'GET').flush({ ...listResponse, siguiente: 'cursor-1' });
+    fixture.detectChanges();
+    component.nextPage();
+    const request = http.expectOne((item) => item.method === 'GET');
+    expect(request.request.params.get('cursor')).toBe('cursor-1');
+    request.flush({
+      ...listResponse,
+      siguiente: null,
+      ordenes: [{ ...listResponse.ordenes[0], id: 'RT-2026-0000986', estado: 'ANULADA' }]
+    });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('RT-2026-0000986');
+    expect(component.page).toBe(2);
+  });
+
+  it('cancels the previous list request when the account changes', () => {
+    const component = fixture.componentInstance;
+    component.refresh();
+    const first = http.expectOne((item) => item.params.get('cuenta') === '2310045581');
+    component.form.controls.cuenta.setValue('2310045599');
+    expect(first.cancelled).toBeTrue();
+    const second = http.expectOne((item) => item.params.get('cuenta') === '2310045599');
+    second.flush({
+      resumen: { saldoDisponible: 9300000, cupoDisponibleHoy: 2000000, ordenesVigentes: 0 },
+      ordenes: [],
+      siguiente: null
+    });
+    fixture.detectChanges();
+    expect(component.summary?.saldoDisponible).toBe(9300000);
+    expect(fixture.nativeElement.textContent).toContain('XXXXXX5599');
+    expect(fixture.nativeElement.textContent).not.toContain('2310045581');
+  });
+
   it('has no serious accessibility violations', async () => {
     const results = await axe.run(fixture.nativeElement);
     const serious = results.violations.filter((violation) => violation.impact === 'serious' || violation.impact === 'critical');
